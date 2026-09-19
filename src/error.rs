@@ -93,6 +93,8 @@ pub enum RenderErrorReason {
     DecoratorNotFound(String),
     #[error("Can not include current template in partial")]
     CannotIncludeSelf,
+    #[error("Partial inclusion depth limit {0} exceeded")]
+    PartialDepthLimit(usize),
     #[error("Invalid logging level: {0}")]
     InvalidLoggingLevel(String),
     #[error("Invalid param type, {0} expected")]

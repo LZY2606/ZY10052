@@ -65,6 +65,7 @@ pub struct RenderContext<'reg: 'rc, 'rc> {
     // The next text that we render should indent itself.
     indent_before_write: bool,
     indent_string: Option<Cow<'rc, str>>,
+    partial_depth: usize,
 
     // Threads the recursive_lookup state from the registry down
     // through to the context navigation layer
@@ -88,6 +89,7 @@ impl<'reg: 'rc, 'rc> RenderContext<'reg, 'rc> {
             content_produced: false,
             indent_before_write: false,
             indent_string: None,
+            partial_depth: 0,
             blocks,
             modified_context,
             dev_mode_templates: None,
@@ -315,6 +317,19 @@ impl<'reg: 'rc, 'rc> RenderContext<'reg, 'rc> {
 
     pub fn set_recursive_lookup(&mut self, enabled: bool) {
         self.recursive_lookup = enabled;
+    }
+
+    pub(crate) fn enter_partial(&mut self, limit: usize) -> Result<(), RenderError> {
+        if self.partial_depth >= limit {
+            Err(RenderErrorReason::PartialDepthLimit(limit).into())
+        } else {
+            self.partial_depth += 1;
+            Ok(())
+        }
+    }
+
+    pub(crate) fn leave_partial(&mut self) {
+        self.partial_depth -= 1;
     }
 }
 

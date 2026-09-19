@@ -12,6 +12,7 @@ use crate::template::Template;
 use crate::{Path, RenderErrorReason, StringOutput};
 
 pub(crate) const PARTIAL_BLOCK: &str = "@partial-block";
+pub(crate) const MAX_PARTIAL_DEPTH: usize = 100;
 
 fn find_partial<'reg: 'rc, 'rc>(
     rc: &RenderContext<'reg, 'rc>,
@@ -75,6 +76,7 @@ pub fn expand_partial<'reg: 'rc, 'rc>(
         } else {
             return Err(RenderErrorReason::PartialNotFound(tname.to_owned()).into());
         };
+        rc.enter_partial(MAX_PARTIAL_DEPTH)?;
 
         // hash
         let hash_ctx = d
@@ -159,6 +161,8 @@ pub fn expand_partial<'reg: 'rc, 'rc>(
         // cleanup
         let trailing_newline = rc.get_trailine_newline();
 
+        rc.leave_partial();
+
         // remove current partial_block
         rc.pop_partial_block();
 
@@ -174,6 +178,7 @@ pub fn expand_partial<'reg: 'rc, 'rc>(
 
 #[cfg(test)]
 mod test {
+    use super::MAX_PARTIAL_DEPTH;
     use crate::context::Context;
     use crate::error::RenderError;
     use crate::output::Output;
@@ -921,5 +926,61 @@ outer third line",
 
         let input = json!({ "items": [1, 2, 3] });
         reg.assert_render_template("{{> p items par=\"ok\"}}", &input, "[1][2][3][ok]");
+    }
+
+    fn recursive_chain(depth: usize) -> serde_json::Value {
+        if depth == 0 {
+            json!({"depth": 0, "label": "leaf"})
+        } else {
+            json!({
+                "depth": depth,
+                "label": format!("n{depth}"),
+                "next": recursive_chain(depth - 1),
+            })
+        }
+    }
+
+    #[test]
+    fn test_recursive_partial_preserves_data_frame() {
+        let mut hbs = Registry::new();
+        hbs.register(
+            "node",
+            "{{depth}}:{{label}} {{#if next}}{{> node next}}{{/if}}after:{{depth}}:{{label}}\n",
+        );
+
+        let mut expected = String::new();
+        for depth in (1..=20).rev() {
+            expected.push_str(&format!("{depth}:n{depth} "));
+        }
+        expected.push_str("0:leaf ");
+        for depth in 0..=20 {
+            let label = if depth == 0 {
+                "leaf"
+            } else {
+                &format!("n{depth}")
+            };
+            expected.push_str(&format!("after:{depth}:{label}\n"));
+        }
+
+        hbs.assert_render("node", &recursive_chain(20), &expected);
+    }
+
+    #[test]
+    fn test_recursive_partial_depth_limit_fails_cleanly() {
+        let mut hbs = Registry::new();
+        hbs.register(
+            "node",
+            "{{depth}}:{{label}} {{#if next}}{{> node next}}{{/if}}after:{{depth}}:{{label}}\n",
+        );
+
+        let err = hbs.assert_render_err(
+            "node",
+            &recursive_chain(MAX_PARTIAL_DEPTH + 1),
+            Some("Partial inclusion depth limit 100 exceeded"),
+        );
+        assert!(matches!(
+            err.reason(),
+            RenderErrorReason::PartialDepthLimit(100)
+        ));
     }
 }
