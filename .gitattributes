@@ -1,0 +1,4 @@
+# Keep CRLF test fixtures byte-exact: never normalize line endings on
+# checkout or checkin, otherwise tests/partial_combinations.rs loses its
+# CRLF coverage.
+tests/templates/partial_crlf.hbs -text
